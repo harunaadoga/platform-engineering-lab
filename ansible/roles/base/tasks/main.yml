@@ -19,6 +19,7 @@
       - bind-utils
       - net-tools
       - firewalld
+      - btop
 
 - name: Enable and start services qemu-guest-agent
   ansible.builtin.service:

@@ -1,18 +1,26 @@
 ---
-- name: Install and update Apache
+
+- name: Install latest version of Apache Server
   hosts: compute
   tasks:
-    - name: Update Apache
+    - name: Install Apache
       ansible.builtin.dnf:
         name: httpd
         state: latest
 
-- name: Install and update PostgreSQL make sure it is enabled and started
+- name: Install PostgreSQL
   hosts: monitoring
   tasks:
-    - name: Update PostgreSQL Server
+    - name: install PostGreSQL
       ansible.builtin.dnf:
-        name: postgres
+        name: postgresql-server
         state: latest
+
+    - name: Ensure postqres is started/enabled
+      ansible.builtin.service:
+        name: postgresql
+        state: started
         enabled: yes
-        started: yes
+      
+
+

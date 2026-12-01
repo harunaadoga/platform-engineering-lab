@@ -1,0 +1,18 @@
+---
+- name: Install and update Apache
+  hosts: compute
+  tasks:
+    - name: Update Apache
+      ansible.builtin.dnf:
+        name: httpd
+        state: latest
+
+- name: Install and update PostgreSQL make sure it is enabled and started
+  hosts: monitoring
+  tasks:
+    - name: Update PostgreSQL Server
+      ansible.builtin.dnf:
+        name: postgres
+        state: latest
+        enabled: yes
+        started: yes

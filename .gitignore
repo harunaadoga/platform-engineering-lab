@@ -5,3 +5,4 @@ venv/
 *.tfvars
 *.history
 __pycache__/
+.vscode/

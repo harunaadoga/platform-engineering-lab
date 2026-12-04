@@ -1,0 +1,31 @@
+---
+- name: Configure Redis, Java and httpd
+  hosts: compute
+  vars:
+    firstname: Haruna
+    surname: Adoga
+  tasks:
+    - name: Install httpd latest
+      ansible.builtin.dnf:
+        name: httpd
+        state: latest 
+    
+    - name: Start httpd Service
+      ansible.builtin.service:
+        name: httpd
+        state: started 
+    
+    - name: Install Redis 
+      ansible.builtin.dnf:
+        name: redis 
+        state: latest
+
+    - name: Start redis 
+      ansible.builtin.service:
+        name: redis
+        state: started 
+         
+    - name: Install Java
+      ansible.builtin.dnf:
+        name: java-17-openjdk
+        state: latest

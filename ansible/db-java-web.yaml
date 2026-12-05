@@ -9,6 +9,7 @@
       ansible.builtin.dnf:
         name: httpd
         state: latest 
+      tags: webserver
     
     - name: Start httpd Service
       ansible.builtin.service:

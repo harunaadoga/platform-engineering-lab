@@ -14,17 +14,24 @@
     - name: Start httpd Service
       ansible.builtin.service:
         name: httpd
-        state: started 
+        state: started
+        tags: webserver 
     
     - name: Install Redis 
       ansible.builtin.dnf:
         name: redis 
         state: latest
+        tags: 
+          - database 
+          - redis
 
     - name: Start redis 
       ansible.builtin.service:
         name: redis
-        state: started 
+        state: started
+        tags:
+          - database
+          - redis 
          
     - name: Install Java
       ansible.builtin.dnf:

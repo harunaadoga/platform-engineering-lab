@@ -28,7 +28,7 @@ locals {
     }
     slurm-ctrl01 = {
       cores  = 2
-      memory = 3072
+      memory = 4096
       disk   = 40
       description = "Slurm controller, slurmdbd, MariaDB"
     }
@@ -44,6 +44,20 @@ locals {
       memory = 2048
       disk   = 20
       description = "Slurm compute node"
+    }
+
+    login01 = {
+      cores = 2
+      memory = 2048
+      disk = 20
+      description = "Slurm login/submit node"	
+    }
+
+    nfs01 = {
+      cores = 2
+      memory = 2048
+      disk = 30
+      description = "NFS server for shared home and scratch"	
     }
   }
 }

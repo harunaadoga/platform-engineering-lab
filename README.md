@@ -70,7 +70,7 @@ single machine.
 | Phase | Focus                                                                    | Status  |
 | ----- | ------------------------------------------------------------------------ | ------- |
 | 1     | IaC foundation: cloud-init template, OpenTofu, Ansible dynamic inventory | done    |
-| 2     | Slurm cluster, Prometheus/Grafana, Nagios coexistence and migration      | next    |
+| 2     | Slurm cluster, Prometheus/Grafana, Nagios coexistence and migration      | wip     |
 | 3     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
 | 4     | Kubernetes (kubeadm), CKA prep, GitOps with ArgoCD                       | planned |
 | 5     | Firewall segmentation (FortiGate-VM), backup/restore drills (PBS)        | planned |
@@ -80,7 +80,9 @@ single machine.
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) (diagram in progress).
+See [docs/architecture.md](docs/architecture.md) for the cluster topology
+and node specs, and [docs/setup-log.md](docs/setup-log.md) for a running
+record of what has been configured and why.
 
 ## Reproducing
 
@@ -91,7 +93,7 @@ export TF_VAR_pve_api_token='<your-proxmox-api-token>'
 tofu init && tofu apply
 ```
 
-Three Rocky Linux 9 VMs, configured and SSH-ready, in under a minute.
+Six Rocky Linux 9 VMs, configured and SSH-ready, in under a minute.
 `tofu destroy` removes everything. The infrastructure is the repo.
 
 ## Contributing

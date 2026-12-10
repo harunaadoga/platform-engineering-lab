@@ -1,7 +1,54 @@
 # Setup Log
 
-What has been done so far, roughly in order. This gets updated as the
-build progresses.
+A step-by-step record of building a small HPC cluster from scratch on
+a single Proxmox hypervisor. This is a learning/practice lab, not a
+production deployment.
+
+## What is all this stuff?
+
+**HPC (High Performance Computing)** is how universities and research
+labs run large computational workloads -- simulations, genomics, machine
+learning training, anything that needs more power than a single machine.
+An HPC cluster is a group of servers (nodes) that work together, managed
+by a job scheduler that decides which jobs run where.
+
+**[Slurm](https://slurm.schedmd.com/documentation.html)** is the most
+widely used HPC job scheduler. Researchers submit jobs (scripts that need
+CPU, memory, GPUs) and Slurm queues them, allocates resources, and runs
+them on the right nodes. It has three main daemons:
+
+- **slurmctld** (controller) -- the brain. Accepts jobs, manages the
+  queue, decides where things run
+- **slurmdbd** (database daemon) -- tracks accounting: who ran what,
+  for how long, using which resources
+- **slurmd** (node daemon) -- runs on each compute node, actually
+  launches and monitors jobs
+
+**[Munge](https://dun.github.io/munge/)** handles authentication
+between Slurm daemons. Every node shares the same secret key, and munge
+uses it to verify that requests are coming from trusted machines in the
+cluster.
+
+**[OpenTofu](https://opentofu.org/)** is an open-source infrastructure
+as code tool (fork of Terraform). We use it to define and provision the
+VMs on Proxmox.
+
+**[Ansible](https://docs.ansible.com/)** is a configuration management
+tool. Instead of SSHing into each node and running commands manually, you
+describe what you want and Ansible does it across all nodes at once.
+
+**[Proxmox VE](https://www.proxmox.com/en/proxmox-virtual-environment/overview)**
+is an open-source virtualisation platform. It runs the VMs that make up
+our cluster.
+
+## A note on approach
+
+This lab uses Ansible **ad-hoc commands** (`ansible <group> -m <module>`)
+rather than playbooks for most of the setup. In production you'd write
+proper playbooks and roles that are idempotent and version-controlled.
+Ad-hoc commands are used here deliberately to learn what each step
+actually does before abstracting it into automation. Hit the ground
+running, understand the parts, then formalise later.
 
 ## Phase 1: Infrastructure as Code
 

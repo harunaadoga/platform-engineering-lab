@@ -1,16 +1,16 @@
 
-# Research Platform Engineering: A Reference Lab
+# Platform Engineering Lab
 
-An open, reproducible blueprint for building a university-style research
-computing platform as code. HPC scheduling, monitoring, Kubernetes,
-network fabric, firewall segmentation, and backup infrastructure, all
+An open, reproducible blueprint for building production-style
+infrastructure as code. HPC scheduling, monitoring, Kubernetes, network
+fabric, firewall segmentation, and backup infrastructure, all
 provisioned with OpenTofu, configured with Ansible, and validated by CI
 on every push.
 
 The goal is educational: to document, in working code, the patterns used
-in production research computing (the platforms behind HPC clusters and
-research clouds at universities), at a scale anyone can reproduce on a
-single machine.
+in production platform engineering -- HPC clusters, cloud infrastructure,
+monitoring pipelines, network automation -- at a scale anyone can
+reproduce on a single machine.
 
 ## Who this is for
 
@@ -88,8 +88,8 @@ record of what has been configured and why.
 ## Reproducing
 
 ```bash
-git clone https://github.com/harunaadoga/research-platform-lab.git
-cd research-platform-lab/tofu/foundation
+git clone https://github.com/harunaadoga/platform-engineering-lab.git
+cd platform-engineering-lab/tofu/foundation
 export TF_VAR_pve_api_token='<your-proxmox-api-token>'
 tofu init && tofu apply
 ```

@@ -90,71 +90,170 @@ recovery on each VM individually.
 
 **Slurm installation**
 
-System users were created with fixed UIDs to avoid inconsistency across
-nodes (a gotcha when dnf assigns system UIDs from each node's own pool):
+System users need consistent UIDs across the cluster. When dnf creates
+system users, each node picks the next available UID from its own pool,
+so you end up with different UIDs on different nodes. Create them
+explicitly with fixed values:
 
-- `slurm` user/group: uid/gid 64030
-- `munge` user/group: uid/gid 64031
+```bash
+ansible rocky_hosts -b -m group -a "name=slurm gid=64030 system=yes"
+ansible rocky_hosts -b -m user -a "name=slurm uid=64030 group=slurm system=yes shell=/sbin/nologin"
+```
 
-Packages installed via EPEL (version 22.05.11-2.el9):
+Munge was already installed but its UIDs were inconsistent. Fix:
 
-- `slurm` on all nodes
-- `slurm-slurmd` on compute nodes
-- `slurm-slurmctld` and `slurm-slurmdbd` on the controller
-- `mariadb-server` on the controller
+```bash
+ansible rocky_hosts -b -m shell -a "systemctl stop munge"
+ansible rocky_hosts -b -m shell -a "groupmod -g 64031 munge && usermod -u 64031 -g 64031 munge"
+ansible rocky_hosts -b -m shell -a "chown -R munge:munge /etc/munge /var/log/munge /var/lib/munge /run/munge"
+ansible rocky_hosts -b -m systemd -a "name=munge state=started"
+```
 
-Note: login01 and nfs01 were missing the EPEL repo. Had to install
-`epel-release` on those two before Slurm packages would install.
+Make sure EPEL is installed on all nodes (login01 and nfs01 were
+missing it in our case):
+
+```bash
+ansible rocky_hosts -b -m dnf -a "name=epel-release state=present"
+```
+
+Install Slurm packages (version 22.05.11-2.el9):
+
+```bash
+ansible rocky_hosts -b -m dnf -a "name=slurm state=present"
+ansible compute -b -m dnf -a "name=slurm-slurmd state=present"
+ansible slurm_control -b -m dnf -a "name=slurm-slurmctld,slurm-slurmdbd,mariadb-server state=present enablerepo=crb"
+```
 
 **MariaDB and slurmdbd**
 
-MariaDB runs on slurm-ctrl01. A `slurm_acct_db` database was created
-with a local `slurm` MySQL user. `slurmdbd.conf` is mode 0600 owned by
-`slurm:slurm` (contains the DB password, never committed to git).
+Start MariaDB and create the accounting database:
 
-slurmdbd started and enabled on the controller.
+```bash
+ansible slurm_control -b -m systemd -a "name=mariadb state=started enabled=yes"
+ansible slurm_control -b -m shell -a "mysql -e \"CREATE DATABASE IF NOT EXISTS slurm_acct_db; CREATE USER IF NOT EXISTS 'slurm'@'localhost' IDENTIFIED BY '<your-password>'; GRANT ALL ON slurm_acct_db.* TO 'slurm'@'localhost'; FLUSH PRIVILEGES;\""
+```
+
+Deploy `slurmdbd.conf` to the controller. This file contains the DB
+password, so mode 0600 and owned by slurm:slurm. Don't commit it to
+git.
+
+```bash
+ansible slurm_control -b -m copy -a "content='AuthType=auth/munge
+DbdHost=slurm-ctrl01
+StorageType=accounting_storage/mysql
+StorageHost=localhost
+StorageLoc=slurm_acct_db
+StorageUser=slurm
+StoragePass=<your-password>
+LogFile=/var/log/slurm/slurmdbd.log
+PidFile=/run/slurmdbd.pid
+' dest=/etc/slurm/slurmdbd.conf owner=slurm group=slurm mode=0600"
+```
+
+Create the log directory and start slurmdbd:
+
+```bash
+ansible slurm_control -b -m file -a "path=/var/log/slurm state=directory owner=slurm group=slurm"
+ansible slurm_control -b -m systemd -a "name=slurmdbd state=started enabled=yes"
+```
 
 **slurm.conf and cluster bring-up**
 
-`slurm.conf` deployed identically to all 6 nodes. Key settings:
+Deploy `slurm.conf` identically to all nodes. This must be the same
+file everywhere. Adjust `RealMemory` to match your VMs -- check with
+`free -m` and subtract 10-15% for the OS. We used 1600 (our VMs
+report around 1707MB usable):
 
-- ClusterName: gida
-- Scheduler: backfill
-- Select: cons_tres
-- Accounting: via slurmdbd on the controller
-- Nodes: compute01 and compute02, 2 CPUs, 1600MB each
-- Partition: batch (both compute nodes, default)
+```bash
+ansible rocky_hosts -b -m copy -a "content='ClusterName=gida
+SlurmctldHost=slurm-ctrl01
+MpiDefault=none
+ProctrackType=proctrack/cgroup
+ReturnToService=1
+SlurmctldPidFile=/run/slurmctld.pid
+SlurmctldPort=6817
+SlurmdPidFile=/run/slurmd.pid
+SlurmdPort=6818
+SlurmdSpoolDir=/var/spool/slurmd
+SlurmUser=slurm
+StateSaveLocation=/var/spool/slurmctld
+SwitchType=switch/none
+TaskPlugin=task/affinity
+SchedulerType=sched/backfill
+SelectType=select/cons_tres
+SlurmctldLogFile=/var/log/slurm/slurmctld.log
+SlurmdLogFile=/var/log/slurm/slurmd.log
+AccountingStorageType=accounting_storage/slurmdbd
+AccountingStorageHost=slurm-ctrl01
+JobAcctGatherType=jobacct_gather/linux
+NodeName=compute01 CPUs=2 RealMemory=1600 State=UNKNOWN
+NodeName=compute02 CPUs=2 RealMemory=1600 State=UNKNOWN
+PartitionName=batch Nodes=compute01,compute02 Default=YES MaxTime=INFINITE State=UP
+' dest=/etc/slurm/slurm.conf owner=slurm group=slurm mode=0644"
+```
 
-RealMemory was initially set to 1800 but Slurm drained the nodes
-because actual available memory was lower (1707MB reported). Reduced
-to 1600 to leave headroom for the OS.
+Create spool and log directories:
 
-Spool directories: `/var/spool/slurmctld` on the controller,
-`/var/spool/slurmd` on compute nodes.
+```bash
+ansible slurm_control -b -m file -a "path=/var/spool/slurmctld state=directory owner=slurm group=slurm"
+ansible compute -b -m file -a "path=/var/spool/slurmd state=directory owner=slurm group=slurm"
+ansible rocky_hosts -b -m file -a "path=/var/log/slurm state=directory owner=slurm group=slurm"
+```
 
 **Firewall**
 
-Rocky 9 runs firewalld by default. Slurm ports had to be opened:
+Rocky 9 runs firewalld by default. Slurm ports must be opened or
+slurmctld can't reach the compute daemons (nodes show as `unk*`):
 
-- 6817/tcp (slurmctld)
-- 6818/tcp (slurmd)
+```bash
+ansible rocky_hosts -b -m firewalld -a "port=6817/tcp permanent=yes state=enabled immediate=yes"
+ansible rocky_hosts -b -m firewalld -a "port=6818/tcp permanent=yes state=enabled immediate=yes"
+```
 
-Without these, slurmctld couldn't reach the compute daemons and nodes
-stayed in `unk*` (unknown, not responding) state.
+If any nodes don't have firewalld installed (login01 and nfs01 in our
+case), the ansible firewalld module will fail on those. No action
+needed -- no firewall means no ports to open.
 
-login01 and nfs01 don't have firewalld installed, so no rules were
-needed there.
+**Start the daemons**
+
+Order matters: slurmctld first, then slurmd on the compute nodes.
+
+```bash
+ansible slurm_control -b -m systemd -a "name=slurmctld state=started enabled=yes"
+ansible compute -b -m systemd -a "name=slurmd state=started enabled=yes"
+```
+
+Check the cluster:
+
+```bash
+ansible slurm_control -b -m shell -a "sinfo"
+```
+
+If nodes show `idle`, you're good. If they show `drain`, check why:
+
+```bash
+ansible slurm_control -b -m shell -a "scontrol show node compute01"
+```
+
+Look at the `Reason=` field. If it says "Low RealMemory", reduce
+`RealMemory` in slurm.conf, redeploy, restart both daemons, then
+undrain:
+
+```bash
+ansible slurm_control -b -m shell -a "scontrol update nodename=compute[01-02] state=undrain"
+```
 
 **Job testing**
 
-Single-node and multi-node jobs tested from login01:
+Submit jobs from the login node to verify the full pipeline:
 
 ```bash
-srun hostname           # ran on compute01
-srun -N2 hostname       # ran on both compute01 and compute02
+ansible login_nodes -b -m shell -a "su - rocky -c 'srun hostname'"
+ansible login_nodes -b -m shell -a "su - rocky -c 'srun -N2 hostname'"
 ```
 
-Both returned successfully.
+The first should return one compute node hostname, the second should
+return both.
 
 ## Still To Do
 

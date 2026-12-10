@@ -70,7 +70,8 @@ single machine.
 | Phase | Focus                                                                    | Status  |
 | ----- | ------------------------------------------------------------------------ | ------- |
 | 1     | IaC foundation: cloud-init template, OpenTofu, Ansible dynamic inventory | done    |
-| 2     | Slurm cluster, Prometheus/Grafana, Nagios coexistence and migration      | wip     |
+| 2a    | Slurm cluster (slurmctld, slurmdbd, compute nodes, job submission)       | done    |
+| 2b    | Prometheus/Grafana, Nagios coexistence and migration                     | next    |
 | 3     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
 | 4     | Kubernetes (kubeadm), CKA prep, GitOps with ArgoCD                       | planned |
 | 5     | Firewall segmentation (FortiGate-VM), backup/restore drills (PBS)        | planned |

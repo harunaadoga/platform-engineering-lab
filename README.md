@@ -71,13 +71,16 @@ reproduce on a single machine.
 | ----- | ------------------------------------------------------------------------ | ------- |
 | 1     | IaC foundation: cloud-init template, OpenTofu, Ansible dynamic inventory | done    |
 | 2a    | Slurm cluster (slurmctld, slurmdbd, compute nodes, job submission)       | done    |
-| 2b    | Prometheus/Grafana, Nagios coexistence and migration                     | next    |
-| 3     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
-| 4     | Kubernetes (kubeadm), CKA prep, GitOps with ArgoCD                       | planned |
-| 5     | Firewall segmentation (FortiGate-VM), backup/restore drills (PBS)        | planned |
-| 6     | Leaf-spine fabric with Cumulus VX, BGP unnumbered                        | planned |
-| 7     | GPU passthrough, Slurm GRES, inference serving, GPU monitoring           | planned |
-| 8     | Multi-provider IaC: same Ansible roles targeting Proxmox and AWS         | planned |
+| 2b    | NFS shared storage (shared home and scratch across all nodes)            | done    |
+| 2c    | Inter-node SSH (passwordless rocky access between all nodes)             | done    |
+| 2d    | Lmod and environment modules (module load/avail for software stacks)     | next    |
+| 3     | Prometheus/Grafana, Nagios coexistence and migration                     | next    |
+| 4     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
+| 5     | Kubernetes (kubeadm), CKA prep, GitOps with ArgoCD                       | planned |
+| 6     | Firewall segmentation (FortiGate-VM), backup/restore drills (PBS)        | planned |
+| 7     | Leaf-spine fabric with Cumulus VX, BGP unnumbered                        | planned |
+| 8     | GPU passthrough, Slurm GRES, inference serving, GPU monitoring           | planned |
+| 9     | Multi-provider IaC: same Ansible roles targeting Proxmox and AWS         | planned |
 
 ## Architecture
 

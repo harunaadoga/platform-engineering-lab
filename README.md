@@ -82,11 +82,13 @@ reproduce on a single machine.
 | 8     | GPU passthrough, Slurm GRES, inference serving, GPU monitoring           | planned |
 | 9     | Multi-provider IaC: same Ansible roles targeting Proxmox and AWS         | planned |
 
-## Architecture
+## Documentation
 
-See [docs/architecture.md](docs/architecture.md) for the cluster topology
-and node specs, and [docs/setup-log.md](docs/setup-log.md) for a running
-record of what has been configured and why.
+| Doc | What it covers |
+| --- | -------------- |
+| [docs/setup-log.md](docs/setup-log.md) | Step-by-step build log with copy-paste commands for every phase: NFS, Slurm, SSH, SELinux, the lot |
+| [docs/architecture.md](docs/architecture.md) | Cluster topology, node roles, IP assignments, and VM specs |
+| [examples/slurm-jobs/](examples/slurm-jobs/) | Example Slurm job script and Python test to verify your cluster end-to-end |
 
 ## Reproducing
 

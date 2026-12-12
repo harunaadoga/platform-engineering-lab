@@ -1,0 +1,4 @@
+# Don't count generated/vendor files in GitHub language stats
+.terraform.lock.hcl linguist-generated
+.history/** linguist-generated
+docs/*.md linguist-documentation

@@ -4,5 +4,6 @@ venv/
 *.tfstate.*
 *.tfvars
 *.history
+.history/
 __pycache__/
 .vscode/

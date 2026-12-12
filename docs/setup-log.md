@@ -183,12 +183,17 @@ The NFS server runs on `nfs01`. It exports two directories:
 - `/export/home` -- shared home directories for cluster users
 - `/export/scratch` -- temporary working space for jobs
 
-Do **not** mount NFS over `/home`. The `rocky` user's home directory,
-SSH authorized_keys, and Ansible's temp directory all live under
-`/home/rocky`. Mounting NFS over `/home` buries the authorized_keys
-file, locks out SSH access on every client node, and requires console
-recovery on each VM individually. Mount at `/nfs/home` and
-`/nfs/scratch` instead.
+In production HPC, `/home` is an NFS mount so every user sees the same
+home directory on every node. We do the same here: `nfs01:/export/home`
+is mounted over `/home` on all client nodes.
+
+This requires careful ordering. If you mount NFS over `/home` before
+copying SSH keys into the NFS export, you bury the authorized_keys
+file and lock out SSH access on every client node. You also need the
+SELinux boolean `use_nfs_home_dirs` set to `on` on every client, or
+sshd will refuse to read authorized_keys from an NFS mount.
+
+**NFS server setup (nfs01)**
 
 Install NFS server on nfs01 and create the export directories:
 
@@ -214,20 +219,82 @@ ansible nfs01.gida.lab -b -m systemd -a "name=nfs-server state=started enabled=y
 ansible nfs01.gida.lab -b -m shell -a "exportfs -rav"
 ```
 
-Install NFS client on all other nodes and create mount points:
+**Prepare the NFS home directory**
+
+Before mounting NFS over `/home`, copy SSH keys into the export so
+they survive the mount. Create the user directory and `.ssh` on the
+NFS server:
+
+```bash
+ansible nfs01.gida.lab -b -m file -a \
+  "path=/export/home/rocky state=directory owner=rocky group=rocky mode=0700"
+ansible nfs01.gida.lab -b -m file -a \
+  "path=/export/home/rocky/.ssh state=directory owner=rocky group=rocky mode=0700"
+```
+
+Fetch SSH keys from a working node and copy them to the NFS export:
+
+```bash
+# authorized_keys (all public keys that can SSH in)
+ansible slurm-ctrl01.gida.lab -b -m fetch -a \
+  "src=/home/rocky/.ssh/authorized_keys dest=/tmp/rocky-ssh/ flat=yes"
+ansible nfs01.gida.lab -b -m copy -a \
+  "src=/tmp/rocky-ssh/authorized_keys dest=/export/home/rocky/.ssh/authorized_keys owner=rocky group=rocky mode=0600"
+
+# cluster keypair (for inter-node SSH)
+ansible slurm-ctrl01.gida.lab -b -m fetch -a \
+  "src=/home/rocky/.ssh/id_ed25519 dest=/tmp/rocky-ssh/id_ed25519 flat=yes"
+ansible nfs01.gida.lab -b -m copy -a \
+  "src=/tmp/rocky-ssh/id_ed25519 dest=/export/home/rocky/.ssh/id_ed25519 owner=rocky group=rocky mode=0600"
+
+ansible slurm-ctrl01.gida.lab -b -m fetch -a \
+  "src=/home/rocky/.ssh/id_ed25519.pub dest=/tmp/rocky-ssh/id_ed25519.pub flat=yes"
+ansible nfs01.gida.lab -b -m copy -a \
+  "src=/tmp/rocky-ssh/id_ed25519.pub dest=/export/home/rocky/.ssh/id_ed25519.pub owner=rocky group=rocky mode=0644"
+```
+
+**SELinux: allow sshd to read NFS home directories**
+
+Rocky Linux has SELinux enabled by default. Without this boolean, sshd
+cannot read `authorized_keys` from an NFS mount and all SSH access is
+denied. Set this on every client node **before** mounting:
+
+```bash
+ansible 'all:!nfs01.gida.lab' -b -m shell -a "setsebool -P use_nfs_home_dirs on"
+```
+
+If you forget this step and get locked out, the only way back in is
+the Proxmox console (web UI > VM > Console > log in as rocky >
+`sudo setsebool -P use_nfs_home_dirs on`). `qm guest exec` is blocked
+by default in the QEMU guest agent config, so the hypervisor shell
+won't help.
+
+**NFS client setup (all nodes except nfs01)**
+
+Install NFS client on all other nodes:
 
 ```bash
 ansible 'all:!nfs01.gida.lab' -b -m dnf -a "name=nfs-utils state=present"
-ansible 'all:!nfs01.gida.lab' -b -m file -a "path=/nfs/home state=directory"
-ansible 'all:!nfs01.gida.lab' -b -m file -a "path=/nfs/scratch state=directory"
 ```
 
-Add fstab entries so mounts persist across reboots (`_netdev` tells
-the system to wait for the network before mounting):
+Update fstab and mount `/home` and `/nfs/scratch`. Do `/home` one
+node at a time and verify SSH still works before proceeding:
 
 ```bash
-ansible 'all:!nfs01.gida.lab' -b -m mount -a \
-  "src=nfs01:/export/home path=/nfs/home fstype=nfs opts=defaults,_netdev state=mounted"
+# Mount /home from NFS (test on one node first)
+ansible compute01.gida.lab -b -m shell -a \
+  "echo 'nfs01:/export/home  /home  nfs  defaults,_netdev  0 0' >> /etc/fstab"
+ansible compute01.gida.lab -b -m shell -a "mount /home"
+
+# Verify SSH still works
+ansible compute01.gida.lab -m ping
+
+# If good, do the rest
+ansible 'all:!nfs01.gida.lab:!compute01.gida.lab' -b -m shell -a \
+  "echo 'nfs01:/export/home  /home  nfs  defaults,_netdev  0 0' >> /etc/fstab"
+ansible 'all:!nfs01.gida.lab:!compute01.gida.lab' -b -m shell -a "mount /home"
+
+# Scratch goes to /nfs/scratch
 ansible 'all:!nfs01.gida.lab' -b -m mount -a \
   "src=nfs01:/export/scratch path=/nfs/scratch fstype=nfs opts=defaults,_netdev state=mounted"
 ```
@@ -238,17 +305,18 @@ Verify from any node:
 ansible all -m shell -a "df -hT | grep nfs"
 ```
 
-Every node except nfs01 should show both mounts. Test that files are
-actually shared:
+Test that files are actually shared across nodes:
 
 ```bash
-ansible login01.gida.lab -m shell -a "echo 'hello from login01' > /nfs/home/test.txt"
-ansible compute01.gida.lab -m shell -a "cat /nfs/home/test.txt"
+ansible login01.gida.lab -b -m shell -a \
+  "su - rocky -c 'echo hello-from-login01 > ~/shared-test.txt'"
+ansible compute01.gida.lab -b -m shell -a \
+  "su - rocky -c 'cat ~/shared-test.txt'"
 ```
 
-If compute01 sees the file, shared storage is working. Now when you
-run jobs from `/nfs/home`, the script and its output are visible
-from every node.
+If compute01 sees the file, shared home directories are working. Slurm
+job output now appears in the same home directory regardless of which
+compute node ran the job.
 
 **Slurm installation**
 
@@ -433,12 +501,15 @@ return both.
 
 - Cloud-init's `manage_etc_hosts: true` will silently overwrite your
   `/etc/hosts` on reboot. Disable it early.
-- Never mount shared storage over `/home` on nodes where SSH key auth
-  is configured. Use a separate mount point like `/nfs/home`.
-- SELinux context matters: files created while NFS is mounted over a
-  directory inherit `nfs_t` context. `sshd` needs `ssh_home_t` on
-  `authorized_keys`. If this happens, unmount first, then
-  `restorecon -Rv /home/<user>/.ssh`.
+- Mounting NFS over `/home` is standard in production HPC, but it
+  requires two things first: (1) copy SSH authorized_keys and keypairs
+  into the NFS export before mounting, and (2) set the SELinux boolean
+  `use_nfs_home_dirs` to `on` on every client node. Without the boolean,
+  sshd silently refuses to read authorized_keys from NFS and you're
+  locked out of every node. The only recovery is the Proxmox console.
+- `qm guest exec` on the Proxmox host is blocked by the QEMU guest
+  agent's default config inside the VM. Don't count on it for emergency
+  recovery. Use the web console instead.
 - Proxmox serial console (`qm terminal`) garbles multi-line pastes.
   Paste one line at a time.
 - zsh treats `!` as history expansion in double-quoted and unquoted

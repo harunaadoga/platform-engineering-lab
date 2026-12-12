@@ -71,7 +71,7 @@ reproduce on a single machine.
 | ----- | ------------------------------------------------------------------------ | ------- |
 | 1     | IaC foundation: cloud-init template, OpenTofu, Ansible dynamic inventory | done    |
 | 2a    | Slurm cluster (slurmctld, slurmdbd, compute nodes, job submission)       | done    |
-| 2b    | NFS shared storage (shared home and scratch across all nodes)            | done    |
+| 2b    | NFS shared storage (/home + /scratch, SELinux, shared home dirs)         | done    |
 | 2c    | Inter-node SSH (passwordless rocky access between all nodes)             | done    |
 | 2d    | Lmod and environment modules (module load/avail for software stacks)     | next    |
 | 3     | Prometheus/Grafana, Nagios coexistence and migration                     | next    |

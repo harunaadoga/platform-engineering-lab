@@ -172,20 +172,83 @@ ssh rocky@login01 "ssh compute01 hostname"
 
 **NFS shared filesystems**
 
-The NFS server runs on `nfs01`:
+Without shared storage, job scripts and output files only exist on the
+node where they were created. A job submitted from login01 runs on a
+compute node, but the compute node has its own separate `/home/rocky`
+-- it can't see your scripts, and you can't see its output. NFS gives
+every node the same view of the same files.
 
-- Server exports `/export/home` and `/export/scratch` to the local
-  subnet
-- Export options: `rw,sync,no_subtree_check,no_root_squash`
+The NFS server runs on `nfs01`. It exports two directories:
 
-Client nodes mount at `/nfs/home` and `/nfs/scratch` via fstab entries
-with `_netdev`.
+- `/export/home` -- shared home directories for cluster users
+- `/export/scratch` -- temporary working space for jobs
 
 Do **not** mount NFS over `/home`. The `rocky` user's home directory,
 SSH authorized_keys, and Ansible's temp directory all live under
 `/home/rocky`. Mounting NFS over `/home` buries the authorized_keys
 file, locks out SSH access on every client node, and requires console
-recovery on each VM individually.
+recovery on each VM individually. Mount at `/nfs/home` and
+`/nfs/scratch` instead.
+
+Install NFS server on nfs01 and create the export directories:
+
+```bash
+ansible nfs01.gida.lab -b -m dnf -a "name=nfs-utils state=present"
+ansible nfs01.gida.lab -b -m file -a "path=/export/home state=directory"
+ansible nfs01.gida.lab -b -m file -a "path=/export/scratch state=directory"
+```
+
+Configure the exports. Adjust the subnet (`192.168.0.0/24`) to match
+your network:
+
+```bash
+ansible nfs01.gida.lab -b -m copy -a "content='/export/home    192.168.0.0/24(rw,sync,no_subtree_check,no_root_squash)
+/export/scratch  192.168.0.0/24(rw,sync,no_subtree_check,no_root_squash)
+' dest=/etc/exports"
+```
+
+Enable and start the NFS server:
+
+```bash
+ansible nfs01.gida.lab -b -m systemd -a "name=nfs-server state=started enabled=yes"
+ansible nfs01.gida.lab -b -m shell -a "exportfs -rav"
+```
+
+Install NFS client on all other nodes and create mount points:
+
+```bash
+ansible 'all:!nfs01.gida.lab' -b -m dnf -a "name=nfs-utils state=present"
+ansible 'all:!nfs01.gida.lab' -b -m file -a "path=/nfs/home state=directory"
+ansible 'all:!nfs01.gida.lab' -b -m file -a "path=/nfs/scratch state=directory"
+```
+
+Add fstab entries so mounts persist across reboots (`_netdev` tells
+the system to wait for the network before mounting):
+
+```bash
+ansible 'all:!nfs01.gida.lab' -b -m mount -a \
+  "src=nfs01:/export/home path=/nfs/home fstype=nfs opts=defaults,_netdev state=mounted"
+ansible 'all:!nfs01.gida.lab' -b -m mount -a \
+  "src=nfs01:/export/scratch path=/nfs/scratch fstype=nfs opts=defaults,_netdev state=mounted"
+```
+
+Verify from any node:
+
+```bash
+ansible all -m shell -a "df -hT | grep nfs"
+```
+
+Every node except nfs01 should show both mounts. Test that files are
+actually shared:
+
+```bash
+ansible login01.gida.lab -m shell -a "echo 'hello from login01' > /nfs/home/test.txt"
+ansible compute01.gida.lab -m shell -a "cat /nfs/home/test.txt"
+```
+
+If compute01 sees the file, shared storage is working. Now when you
+run jobs from `/nfs/home`, the script and its output are visible
+from every node.
 
 **Slurm installation**
 

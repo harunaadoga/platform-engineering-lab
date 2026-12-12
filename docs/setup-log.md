@@ -118,6 +118,58 @@ requests come from trusted nodes. Setup:
 Verification: `munge -n | unmunge | grep STATUS` should show `Success`
 on every node.
 
+**Inter-node SSH (rocky user)**
+
+Cluster nodes need to SSH to each other without passwords. Slurm uses
+this for job steps (`srun`), and you'll need it to check output files
+on compute nodes. Without it, `sbatch` output ends up on the compute
+node's local disk and you can't retrieve it from login01.
+
+Generate a keypair on the controller and distribute it to all nodes so
+any node can reach any other:
+
+```bash
+# Generate a key on the controller (as rocky)
+ansible slurm_control -m command -a \
+  "ssh-keygen -t ed25519 -f /home/rocky/.ssh/id_ed25519 -N '' -C 'rocky@cluster'" \
+  -b --become-user=rocky
+
+# Grab the public key
+ansible slurm_control -m command -a \
+  "cat /home/rocky/.ssh/id_ed25519.pub" -b --become-user=rocky
+```
+
+Copy the public key output, then push it to all nodes:
+
+```bash
+ansible all -m authorized_key -a \
+  "user=rocky key='ssh-ed25519 AAAA... rocky@cluster'" -b
+```
+
+Copy the private key to all nodes too (so rocky can SSH from any node
+to any other):
+
+```bash
+ansible slurm_control -m fetch -a \
+  "src=/home/rocky/.ssh/id_ed25519 dest=/tmp/cluster_key flat=yes" \
+  -b --become-user=rocky
+
+ansible all -m copy -a \
+  "src=/tmp/cluster_key dest=/home/rocky/.ssh/id_ed25519 owner=rocky group=rocky mode=0600" -b
+```
+
+Delete the temporary copy from your local machine when done:
+
+```bash
+rm /tmp/cluster_key
+```
+
+Test from login01:
+
+```bash
+ssh rocky@login01 "ssh compute01 hostname"
+```
+
 **NFS shared filesystems**
 
 The NFS server runs on `nfs01`:
@@ -338,6 +390,13 @@ return both.
   Slurm will drain the node with "Low RealMemory".
 - Rocky 9 has firewalld enabled by default. Slurm needs ports 6817
   (slurmctld) and 6818 (slurmd) opened or nodes show as `unk*`.
+- Without shared storage, `sbatch` jobs write output to the compute
+  node's local `/home`. The file exists but you can't see it from
+  login01. Use `srun` for quick tests (output comes back to your
+  terminal) and set up NFS before relying on `sbatch`.
+- Cluster nodes need inter-node SSH for Slurm job steps. Generate one
+  keypair and distribute both halves to all nodes so rocky can SSH
+  from any node to any other.
 - Not all nodes may have the same packages. login01 and nfs01 were
   missing EPEL (and firewalld). Check before assuming `ansible all`
   will just work.

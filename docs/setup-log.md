@@ -493,9 +493,214 @@ return both.
 - [x] slurmd on compute nodes
 - [x] Slurm client tools on login01
 - [x] Job submission testing
+- [x] Nagios Core on mon01 (host ping + SSH checks for all nodes)
+- [ ] Nagios NRPE (remote CPU, disk, memory, swap checks)
 - [ ] Prometheus and Grafana on mon01
 - [ ] GPU passthrough to a compute node
 - [ ] node_exporter role (systemd unit needs fixing)
+
+## Phase 3: Monitoring with Nagios
+
+### What is Nagios?
+
+[Nagios Core](https://www.nagios.org/) is an open-source infrastructure
+monitoring system used widely in HPC and research computing (QMUL, many
+UK universities, CERN). It watches your hosts and services, alerts you
+when something goes down, and gives you a web dashboard showing cluster
+health at a glance.
+
+**Why do we need it?** An HPC cluster has many moving parts -- nodes can
+go offline, disks can fill up, NFS mounts can drop, services can crash.
+Without monitoring, you only find out when a user complains that their
+job failed. Nagios catches problems before users do.
+
+**Key components:**
+
+- **Nagios Core** -- the scheduler that runs checks on a timed cycle and
+  tracks state (OK, WARNING, CRITICAL, UNKNOWN)
+- **Plugins** -- small executables that do the actual checking
+  (check_ping, check_ssh, check_disk, etc.). Nagios itself doesn't know
+  how to check anything; plugins do the work and return a status code
+- **NRPE** (Nagios Remote Plugin Executor) -- an agent you install on
+  remote hosts so Nagios can run plugins locally on those machines
+  (needed for checks like disk space or CPU load that can't be done
+  remotely). We'll set this up in a later phase
+- **Web UI** -- Apache-served CGI interface where you see host/service
+  status, history, and reports. Runs on the Nagios server (mon01)
+
+**What can it monitor?**
+
+- Host reachability (ping)
+- Services (SSH, HTTP, NFS, Slurm daemons)
+- System resources via NRPE (CPU load, disk usage, memory, swap)
+- Custom checks (you can write any script that returns 0/1/2/3)
+
+Official docs: [nagios.org/documentation](https://www.nagios.org/documentation)
+| Plugin docs: [nagios-plugins.org](https://www.nagios-plugins.org/)
+
+### Install Nagios Core on mon01
+
+mon01 (192.168.0.38) is our dedicated monitoring node. It has 2 vCPUs,
+2.7 GB RAM, and ~27 GB free disk -- more than enough for Nagios Core.
+
+**Install packages:**
+
+```bash
+# Nagios Core + Apache + PHP (for the web UI)
+ansible mon01.gida.lab -b -m dnf -a "name=nagios,httpd,php state=present"
+
+# Nagios plugins (install individually -- nagios-plugins-all pulls in
+# perl dependencies that fail on minimal Rocky 9)
+ansible mon01.gida.lab -b -m dnf -a "name=nagios-plugins-ping,nagios-plugins-ssh,nagios-plugins-load,nagios-plugins-disk,nagios-plugins-procs,nagios-plugins-users,nagios-plugins-swap,nagios-plugins-http state=present"
+```
+
+> **Why not `nagios-plugins-all`?** It depends on `nagios-plugins-disk_smb`,
+> which needs `perl(utf8::all)`, which needs perl modules not available
+> in the Rocky 9 base or EPEL repos. Install only the plugins you need.
+
+**Deal with nginx (if present):**
+
+The Rocky cloud-init template may have nginx pre-installed and running on
+port 80. Apache (httpd) needs port 80, so they conflict.
+
+```bash
+# Check what's on port 80
+ansible mon01.gida.lab -b -m shell -a "ss -tlnp | grep :80"
+
+# If nginx is there, stop and disable it
+ansible mon01.gida.lab -b -m systemd -a "name=nginx state=stopped enabled=no"
+```
+
+**Set the web UI password and start services:**
+
+```bash
+# Create the nagiosadmin user for the web UI
+ansible mon01.gida.lab -b -m shell -a "htpasswd -bc /etc/nagios/passwd nagiosadmin nagiosadmin"
+
+# Start and enable httpd and nagios
+ansible mon01.gida.lab -b -m systemd -a "name=httpd state=started enabled=yes"
+ansible mon01.gida.lab -b -m systemd -a "name=nagios state=started enabled=yes"
+
+# Open port 80 in the firewall
+ansible mon01.gida.lab -b -m shell -a "firewall-cmd --add-service=http --permanent; firewall-cmd --reload"
+```
+
+> **If httpd fails to start:** check `journalctl -xeu httpd.service` on
+> mon01. The most common cause is another web server (nginx) still
+> holding port 80. If httpd entered a failed state, reset it first:
+> `systemctl reset-failed httpd && systemctl start httpd`
+
+The web UI is now at `http://192.168.0.38/nagios` (login:
+`nagiosadmin` / `nagiosadmin`). Change this password on a real deployment.
+
+### Add cluster hosts to Nagios
+
+Nagios reads host and service definitions from config files. On Rocky 9
+the default config lives in `/etc/nagios/objects/` (there is no `conf.d`
+directory). Check where yours are loaded from:
+
+```bash
+grep ^cfg_ /etc/nagios/nagios.cfg
+```
+
+**Create the cluster config file:**
+
+```bash
+ansible mon01.gida.lab -b -m copy -a "dest=/etc/nagios/objects/cluster.cfg content='
+# Slurm controller
+define host {
+    use                     linux-server
+    host_name               slurm-ctrl01
+    alias                   Slurm Controller
+    address                 192.168.0.39
+}
+
+# Compute nodes
+define host {
+    use                     linux-server
+    host_name               compute01
+    alias                   Compute Node 1
+    address                 192.168.0.40
+}
+
+define host {
+    use                     linux-server
+    host_name               compute02
+    alias                   Compute Node 2
+    address                 192.168.0.41
+}
+
+# NFS server
+define host {
+    use                     linux-server
+    host_name               nfs01
+    alias                   NFS Server
+    address                 192.168.0.60
+}
+
+# Login node
+define host {
+    use                     linux-server
+    host_name               login01
+    alias                   Login Node
+    address                 192.168.0.61
+}
+
+# SSH service on all cluster nodes
+define service {
+    use                     generic-service
+    host_name               slurm-ctrl01,compute01,compute02,nfs01,login01
+    service_description     SSH
+    check_command           check_ssh
+}
+'"
+```
+
+**What this does:**
+
+- `use linux-server` -- inherits from a template defined in
+  `templates.cfg` (includes a default ping check, 5-minute check
+  interval, 24x7 monitoring)
+- `host_name` -- how it appears in the Nagios UI
+- `address` -- the IP Nagios pings
+- The `define service` block adds an SSH check on all 5 nodes. Nagios
+  connects to port 22 and verifies sshd responds
+
+**Register the config and reload:**
+
+```bash
+# Tell nagios.cfg about the new file
+ansible mon01.gida.lab -b -m lineinfile -a \
+  "path=/etc/nagios/nagios.cfg \
+   insertafter='cfg_file=/etc/nagios/objects/localhost.cfg' \
+   line='cfg_file=/etc/nagios/objects/cluster.cfg'"
+
+# Validate config (catches syntax errors before they break nagios)
+ansible mon01.gida.lab -b -m shell -a "nagios -v /etc/nagios/nagios.cfg 2>&1 | tail -5"
+# Should say: "Things look okay - No serious problems were detected"
+
+# Reload (not restart -- reload picks up config changes without
+# losing check history)
+ansible mon01.gida.lab -b -m shell -a "systemctl reload nagios"
+```
+
+Refresh the Nagios web UI. All 6 hosts (5 cluster nodes + localhost)
+should appear under Hosts. Ping checks start immediately; SSH checks
+follow on the next service check cycle (up to 5 minutes).
+
+### What we have so far
+
+- Nagios Core 4.4.14 running on mon01
+- Web UI at `http://192.168.0.38/nagios`
+- All 5 cluster nodes monitored for host reachability (ping) and SSH
+- localhost (mon01 itself) monitored by default
+
+### Next: NRPE for deeper checks
+
+The current setup only checks "is the host alive?" and "is sshd
+running?". To monitor CPU load, disk usage, memory, and swap on each
+node, we need NRPE installed on the monitored nodes and the NRPE plugin
+on mon01. That's the next phase.
 
 ## Lessons Learned
 
@@ -534,3 +739,12 @@ return both.
 - Not all nodes may have the same packages. login01 and nfs01 were
   missing EPEL (and firewalld). Check before assuming `ansible all`
   will just work.
+- `nagios-plugins-all` fails on minimal Rocky 9 because of missing perl
+  dependencies. Install only the plugins you need individually.
+- If your cloud-init template ships with nginx enabled, it will hold
+  port 80 and block httpd from starting. Stop and disable nginx first.
+- Nagios on Rocky 9 uses `/etc/nagios/objects/` for config files, not
+  `/etc/nagios/conf.d/`. Always check `grep ^cfg_ /etc/nagios/nagios.cfg`
+  to see where your install expects config.
+- Always run `nagios -v /etc/nagios/nagios.cfg` before reloading. A
+  syntax error in a config file will take down the whole Nagios daemon.

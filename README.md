@@ -74,7 +74,9 @@ reproduce on a single machine.
 | 2b    | NFS shared storage (/home + /scratch, SELinux, shared home dirs)         | done    |
 | 2c    | Inter-node SSH (passwordless rocky access between all nodes)             | done    |
 | 2d    | Lmod and environment modules (module load/avail for software stacks)     | next    |
-| 3     | Prometheus/Grafana, Nagios coexistence and migration                     | next    |
+| 3a    | Nagios Core monitoring (ping + SSH checks on all nodes)                  | done    |
+| 3b    | Nagios NRPE (remote CPU, disk, memory, swap checks)                     | next    |
+| 3c    | Prometheus/Grafana, Nagios coexistence and migration                     | planned |
 | 4     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
 | 5     | Kubernetes (kubeadm), CKA prep, GitOps with ArgoCD                       | planned |
 | 6     | Firewall segmentation (FortiGate-VM), backup/restore drills (PBS)        | planned |

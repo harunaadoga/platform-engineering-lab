@@ -2,3 +2,7 @@
 .terraform.lock.hcl linguist-generated
 .history/** linguist-generated
 docs/*.md linguist-documentation
+
+# OpenTofu/Terraform files are IaC config, not the project's primary language
+tofu/**/*.tf linguist-vendored
+*.tf linguist-vendored

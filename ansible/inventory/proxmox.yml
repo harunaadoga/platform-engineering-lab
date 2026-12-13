@@ -1,6 +1,6 @@
 ---
 plugin: community.general.proxmox
-url: https://192.168.0.50:8006
+url: https://<pve-ip>:8006
 user: root@pam
 token_id: tofu
 token_secret: "{{ lookup('env', 'PROXMOX_TOKEN_SECRET') }}"

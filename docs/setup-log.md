@@ -619,7 +619,7 @@ define host {
     use                     linux-server
     host_name               slurm-ctrl01.gida.lab
     alias                   Slurm Controller
-    address                 192.168.0.39
+    address                 <slurm-ctrl01-ip>
 }
 
 # Compute nodes
@@ -627,14 +627,14 @@ define host {
     use                     linux-server
     host_name               compute01.gida.lab
     alias                   Compute Node 1
-    address                 192.168.0.40
+    address                 <compute01-ip>
 }
 
 define host {
     use                     linux-server
     host_name               compute02.gida.lab
     alias                   Compute Node 2
-    address                 192.168.0.41
+    address                 <compute02-ip>
 }
 
 # NFS server
@@ -642,7 +642,7 @@ define host {
     use                     linux-server
     host_name               nfs01.gida.lab
     alias                   NFS Server
-    address                 192.168.0.60
+    address                 <nfs01-ip>
 }
 
 # Login node
@@ -650,7 +650,7 @@ define host {
     use                     linux-server
     host_name               login01.gida.lab
     alias                   Login Node
-    address                 192.168.0.61
+    address                 <login01-ip>
 }
 
 # SSH service on all cluster nodes
@@ -738,8 +738,8 @@ After reloading, the Nagios UI will show `mon01.gida.lab` instead of
 
 ### Adding a new host to Nagios
 
-When you add a new node to the cluster (say `gpu01.gida.lab` at
-`192.168.0.70`), here's what to do:
+When you add a new node to the cluster (say `gpu01.gida.lab`),
+here's what to do:
 
 1. **Add a host block** to `/etc/nagios/objects/cluster.cfg`:
 
@@ -748,7 +748,7 @@ define host {
     use                     linux-server
     host_name               gpu01.gida.lab
     alias                   GPU Compute Node
-    address                 192.168.0.70
+    address                 <gpu01-ip>
 }
 ```
 
@@ -797,7 +797,7 @@ define host {
     use                     linux-server
     host_name               pve01.gida.lab
     alias                   Proxmox Hypervisor
-    address                 192.168.0.50
+    address                 <pve01-ip>
 }
 
 # Mac workstation
@@ -805,7 +805,7 @@ define host {
     use                     linux-server
     host_name               m1.gida.lab
     alias                   Mac M1 Workstation
-    address                 192.168.0.3
+    address                 <m1-ip>
 }
 
 # Homelab server
@@ -813,7 +813,7 @@ define host {
     use                     linux-server
     host_name               gida-16g.gida.lab
     alias                   Homelab Server (Ubuntu)
-    address                 192.168.0.56
+    address                 <gida-16g-ip>
 }
 
 # Tailscale router VM
@@ -821,7 +821,7 @@ define host {
     use                     linux-server
     host_name               ts-router.gida.lab
     alias                   Tailscale Router
-    address                 192.168.0.59
+    address                 <ts-router-ip>
 }
 
 # SSH checks on infra hosts that run sshd
@@ -859,10 +859,10 @@ add the infrastructure hosts (Proxmox, Mac, homelab server, Tailscale
 router) to all 6 cluster VMs at once:
 
 ```bash
-ansible all -b -m blockinfile -a "path=/etc/hosts block='192.168.0.50 pve01.gida.lab pve01
-192.168.0.3  m1.gida.lab m1
-192.168.0.56 gida-16g.gida.lab gida-16g
-192.168.0.59 ts-router.gida.lab ts-router' marker='# {mark} MANAGED BY ANSIBLE - lab infra'"
+ansible all -b -m blockinfile -a "path=/etc/hosts block='<pve01-ip> pve01.gida.lab pve01
+<m1-ip>  m1.gida.lab m1
+<gida-16g-ip> gida-16g.gida.lab gida-16g
+<ts-router-ip> ts-router.gida.lab ts-router' marker='# {mark} MANAGED BY ANSIBLE - lab infra'"
 ```
 
 The Proxmox host and Mac need manual updates (they aren't in the Ansible

@@ -8,7 +8,7 @@ terraform {
 }
 
 provider "proxmox" {
-  endpoint  = "https://192.168.0.50:8006"
+  endpoint  = "https://<pve-ip>:8006"
   api_token = var.pve_api_token
   insecure  = true
 }

@@ -38,12 +38,7 @@ reproduce on a single machine.
 - **Multi-DC and network fabric patterns:** leaf-spine BGP fabric,
   firewall segmentation between management and compute networks,
   modelling the split most university datacentres operate.
-- **Backup, restore, and disaster recovery:** scheduled backups with
-  tested restores and written runbooks, not just backup jobs that
-  have never been verified.
-- **Cost recovery and service management:** documentation patterns for
-  charging models and service catalogues relevant to shared research
-  computing platforms.
+
 
 ## Design principles
 

@@ -541,6 +541,10 @@ job failed. Nagios catches problems before users do.
 Official docs: [nagios.org/documentation](https://www.nagios.org/documentation)
 | Plugin docs: [nagios-plugins.org](https://www.nagios-plugins.org/)
 
+> **Note:** The commands below use example IPs from our lab. Replace
+> the `address` fields in Nagios configs and the IPs in `/etc/hosts`
+> entries with your own.
+
 ### Install Nagios Core on mon01
 
 mon01 is our dedicated monitoring node. It has 2 vCPUs, 2.7 GB RAM, and
@@ -775,10 +779,10 @@ That's it. The new host appears in the UI on the next page refresh.
 A production monitoring server watches everything on the network, not
 just the cluster. We have 4 more hosts beyond the Slurm cluster:
 
-- **pve01.gida.lab** (192.168.0.50) -- the Proxmox hypervisor itself
-- **m1.gida.lab** (192.168.0.3) -- Mac workstation / Ansible control node
-- **gida-16g.gida.lab** (192.168.0.56) -- homelab Ubuntu server
-- **ts-router.gida.lab** (192.168.0.59) -- Tailscale router VM
+- **pve01.gida.lab** -- the Proxmox hypervisor itself
+- **m1.gida.lab** -- Mac workstation / Ansible control node
+- **gida-16g.gida.lab** -- homelab Ubuntu server
+- **ts-router.gida.lab** -- Tailscale router VM
 
 We keep these in a separate config file (`infra.cfg`) from the cluster
 nodes. This keeps things organised as the config grows -- cluster nodes

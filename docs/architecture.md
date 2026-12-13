@@ -51,21 +51,22 @@ The domain is `gida.lab`. Every host uses its FQDN
 
 ### Full network inventory
 
-| Host | FQDN | IP | Role |
-|------|------|----|------|
-| pve01 | pve01.gida.lab | 192.168.0.50 | Proxmox hypervisor |
-| m1 | m1.gida.lab | 192.168.0.3 | Mac workstation (Ansible control) |
-| gida-16g | gida-16g.gida.lab | 192.168.0.56 | Homelab server (Ubuntu) |
-| ts-router | ts-router.gida.lab | 192.168.0.59 | Tailscale router VM |
-| mon01 | mon01.gida.lab | 192.168.0.38 | Nagios monitoring server |
-| slurm-ctrl01 | slurm-ctrl01.gida.lab | 192.168.0.39 | Slurm controller + MariaDB |
-| compute01 | compute01.gida.lab | 192.168.0.40 | Slurm compute node |
-| compute02 | compute02.gida.lab | 192.168.0.41 | Slurm compute node |
-| nfs01 | nfs01.gida.lab | 192.168.0.60 | NFS server |
-| login01 | login01.gida.lab | 192.168.0.61 | User-facing submit node |
+| Host | FQDN | Role |
+|------|------|------|
+| pve01 | pve01.gida.lab | Proxmox hypervisor |
+| m1 | m1.gida.lab | Mac workstation (Ansible control) |
+| gida-16g | gida-16g.gida.lab | Homelab server (Ubuntu) |
+| ts-router | ts-router.gida.lab | Tailscale router VM |
+| mon01 | mon01.gida.lab | Nagios monitoring server |
+| slurm-ctrl01 | slurm-ctrl01.gida.lab | Slurm controller + MariaDB |
+| compute01 | compute01.gida.lab | Slurm compute node |
+| compute02 | compute02.gida.lab | Slurm compute node |
+| nfs01 | nfs01.gida.lab | NFS server |
+| login01 | login01.gida.lab | User-facing submit node |
 
 All 10 hosts are monitored by Nagios on mon01. Every host's
-`/etc/hosts` contains entries for all other hosts.
+`/etc/hosts` contains entries for all other hosts. Assign your own
+IPs from your subnet when reproducing.
 
 ## Shared Filesystems
 

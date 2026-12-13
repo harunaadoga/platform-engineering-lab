@@ -63,7 +63,7 @@ reproduce on a single machine.
 - Intel Core i7-4790 @ 3.60GHz, 4 cores / 8 threads, VT-x/VT-d
 - 32 GB RAM, 2 TB storage (ZFS)
 - GTX 1050 Ti (GPU passthrough for GRES scheduling and inference workloads)
-- 3x 1GbE NICs (management, compute, fabric lab)
+- 1x 1GbE NIC (single home network, all VMs bridged via vmbr0)
 
 ## Roadmap
 

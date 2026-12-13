@@ -74,7 +74,7 @@ reproduce on a single machine.
 | 2b    | NFS shared storage (/home + /scratch, SELinux, shared home dirs)         | done    |
 | 2c    | Inter-node SSH (passwordless rocky access between all nodes)             | done    |
 | 2d    | Lmod and environment modules (module load/avail for software stacks)     | next    |
-| 3a    | Nagios Core monitoring (ping + SSH checks on all nodes)                  | done    |
+| 3a    | Nagios Core monitoring (10 hosts, ping + SSH, full lab coverage)         | done    |
 | 3b    | Nagios NRPE (remote CPU, disk, memory, swap checks)                     | next    |
 | 3c    | Prometheus/Grafana, Nagios coexistence and migration                     | planned |
 | 4     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
@@ -89,7 +89,7 @@ reproduce on a single machine.
 | Doc | What it covers |
 | --- | -------------- |
 | [docs/setup-log.md](docs/setup-log.md) | Step-by-step build log with copy-paste commands for every phase: NFS, Slurm, SSH, SELinux, the lot |
-| [docs/architecture.md](docs/architecture.md) | Cluster topology, node roles, IP assignments, and VM specs |
+| [docs/architecture.md](docs/architecture.md) | Cluster topology, full network inventory (all 10 hosts, IPs, FQDNs), VM specs |
 | [examples/slurm-jobs/](examples/slurm-jobs/) | Example Slurm job script and Python test to verify your cluster end-to-end |
 
 ## Reproducing

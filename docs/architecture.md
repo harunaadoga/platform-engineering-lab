@@ -5,7 +5,7 @@
 ```
                         ┌─────────────────┐
                         │   Proxmox Host  │
-                        │   (gida)        │
+                        │  pve01.gida.lab │
                         │   Dell T1700    │
                         └────────┬────────┘
                                  │
@@ -31,7 +31,7 @@
 
 | Node | Role | vCPUs | RAM | Disk | Purpose |
 |------|------|-------|-----|------|---------|
-| mon01 | Monitoring | 2 | 3 GB | 30 GB | Prometheus, Grafana, Alertmanager |
+| mon01 | Monitoring | 2 | 3 GB | 30 GB | Nagios Core, Prometheus, Grafana |
 | slurm-ctrl01 | Controller | 2 | 4 GB | 40 GB | slurmctld, slurmdbd, MariaDB |
 | compute01 | Compute | 2 | 2 GB | 20 GB | slurmd worker |
 | compute02 | Compute | 2 | 2 GB | 20 GB | slurmd worker |
@@ -46,8 +46,26 @@ All VMs sit on a single flat bridge (`vmbr0`) with DHCP from the home
 router. DNS is handled via `/etc/hosts` on every node (cloud-init's
 `manage_etc_hosts` is disabled so entries persist across reboots).
 
-The domain is `gida.lab`. Each node is reachable as `<hostname>.gida.lab`
-from the others and from the workstation.
+The domain is `gida.lab`. Every host uses its FQDN
+(`<hostname>.gida.lab`) in `/etc/hosts` and in monitoring.
+
+### Full network inventory
+
+| Host | FQDN | IP | Role |
+|------|------|----|------|
+| pve01 | pve01.gida.lab | 192.168.0.50 | Proxmox hypervisor |
+| m1 | m1.gida.lab | 192.168.0.3 | Mac workstation (Ansible control) |
+| gida-16g | gida-16g.gida.lab | 192.168.0.56 | Homelab server (Ubuntu) |
+| ts-router | ts-router.gida.lab | 192.168.0.59 | Tailscale router VM |
+| mon01 | mon01.gida.lab | 192.168.0.38 | Nagios monitoring server |
+| slurm-ctrl01 | slurm-ctrl01.gida.lab | 192.168.0.39 | Slurm controller + MariaDB |
+| compute01 | compute01.gida.lab | 192.168.0.40 | Slurm compute node |
+| compute02 | compute02.gida.lab | 192.168.0.41 | Slurm compute node |
+| nfs01 | nfs01.gida.lab | 192.168.0.60 | NFS server |
+| login01 | login01.gida.lab | 192.168.0.61 | User-facing submit node |
+
+All 10 hosts are monitored by Nagios on mon01. Every host's
+`/etc/hosts` contains entries for all other hosts.
 
 ## Shared Filesystems
 

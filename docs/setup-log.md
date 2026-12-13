@@ -96,7 +96,9 @@ ansible rocky_hosts -b -m shell -a \
   "sed -i 's/manage_etc_hosts: true/manage_etc_hosts: false/' /etc/cloud/cloud.cfg"
 ```
 
-Each node has entries for all other nodes in `/etc/hosts`.
+Each node has entries for all other nodes in `/etc/hosts`. See the
+full network inventory in [architecture.md](architecture.md) for every
+host, FQDN, and IP on the lab network.
 
 **Time synchronisation (chrony)**
 
@@ -493,7 +495,8 @@ return both.
 - [x] slurmd on compute nodes
 - [x] Slurm client tools on login01
 - [x] Job submission testing
-- [x] Nagios Core on mon01 (host ping + SSH checks for all nodes)
+- [x] Nagios Core on mon01 (10 hosts, FQDNs, ping + SSH checks)
+- [x] Lab-wide /etc/hosts (all 10 hosts can resolve each other by FQDN)
 - [ ] Nagios NRPE (remote CPU, disk, memory, swap checks)
 - [ ] Prometheus and Grafana on mon01
 - [ ] GPU passthrough to a compute node
@@ -540,8 +543,8 @@ Official docs: [nagios.org/documentation](https://www.nagios.org/documentation)
 
 ### Install Nagios Core on mon01
 
-mon01 (192.168.0.38) is our dedicated monitoring node. It has 2 vCPUs,
-2.7 GB RAM, and ~27 GB free disk -- more than enough for Nagios Core.
+mon01 is our dedicated monitoring node. It has 2 vCPUs, 2.7 GB RAM, and
+~27 GB free disk -- more than enough for Nagios Core.
 
 **Install packages:**
 
@@ -590,7 +593,7 @@ ansible mon01.gida.lab -b -m shell -a "firewall-cmd --add-service=http --permane
 > holding port 80. If httpd entered a failed state, reset it first:
 > `systemctl reset-failed httpd && systemctl start httpd`
 
-The web UI is now at `http://192.168.0.38/nagios` (login:
+The web UI is now at `http://<mon01-ip>/nagios` (login:
 `nagiosadmin` / `nagiosadmin`). Change this password on a real deployment.
 
 ### Add cluster hosts to Nagios
@@ -610,7 +613,7 @@ ansible mon01.gida.lab -b -m copy -a "dest=/etc/nagios/objects/cluster.cfg conte
 # Slurm controller
 define host {
     use                     linux-server
-    host_name               slurm-ctrl01
+    host_name               slurm-ctrl01.gida.lab
     alias                   Slurm Controller
     address                 192.168.0.39
 }
@@ -618,14 +621,14 @@ define host {
 # Compute nodes
 define host {
     use                     linux-server
-    host_name               compute01
+    host_name               compute01.gida.lab
     alias                   Compute Node 1
     address                 192.168.0.40
 }
 
 define host {
     use                     linux-server
-    host_name               compute02
+    host_name               compute02.gida.lab
     alias                   Compute Node 2
     address                 192.168.0.41
 }
@@ -633,7 +636,7 @@ define host {
 # NFS server
 define host {
     use                     linux-server
-    host_name               nfs01
+    host_name               nfs01.gida.lab
     alias                   NFS Server
     address                 192.168.0.60
 }
@@ -641,7 +644,7 @@ define host {
 # Login node
 define host {
     use                     linux-server
-    host_name               login01
+    host_name               login01.gida.lab
     alias                   Login Node
     address                 192.168.0.61
 }
@@ -649,7 +652,7 @@ define host {
 # SSH service on all cluster nodes
 define service {
     use                     generic-service
-    host_name               slurm-ctrl01,compute01,compute02,nfs01,login01
+    host_name               slurm-ctrl01.gida.lab,compute01.gida.lab,compute02.gida.lab,nfs01.gida.lab,login01.gida.lab
     service_description     SSH
     check_command           check_ssh
 }
@@ -661,7 +664,10 @@ define service {
 - `use linux-server` -- inherits from a template defined in
   `templates.cfg` (includes a default ping check, 5-minute check
   interval, 24x7 monitoring)
-- `host_name` -- how it appears in the Nagios UI
+- `host_name` -- how it appears in the Nagios UI. Use FQDNs
+  (`compute01.gida.lab`) not short names. In production clusters you'll
+  have dozens of nodes and FQDNs keep the dashboard unambiguous. It also
+  matters later when NRPE agents report back -- the host_name must match
 - `address` -- the IP Nagios pings
 - The `define service` block adds an SSH check on all 5 nodes. Nagios
   connects to port 22 and verifies sshd responds
@@ -688,12 +694,186 @@ Refresh the Nagios web UI. All 6 hosts (5 cluster nodes + localhost)
 should appear under Hosts. Ping checks start immediately; SSH checks
 follow on the next service check cycle (up to 5 minutes).
 
+### Rename localhost to mon01.gida.lab
+
+The default `localhost.cfg` that ships with Nagios names the monitoring
+server "localhost". That's technically correct (it IS localhost from
+Nagios's perspective) but confusing in a cluster dashboard where every
+other host has a proper name. In production, you'd see FQDNs everywhere.
+
+To rename it, every reference to `localhost` in `localhost.cfg` needs to
+change -- the host definition, every service block, and the hostgroup
+`members` line:
+
+```bash
+# Replace all occurrences of host_name localhost with the FQDN
+ansible mon01.gida.lab -b -m shell -a \
+  "sed -i 's/host_name\s\+localhost/host_name                       mon01.gida.lab/g' \
+   /etc/nagios/objects/localhost.cfg"
+
+# Also update the alias to something descriptive
+ansible mon01.gida.lab -b -m shell -a \
+  "sed -i 's/alias\s\+localhost/alias                           Nagios Monitoring Server/' \
+   /etc/nagios/objects/localhost.cfg"
+
+# There's also a hostgroup block with members=localhost -- easy to miss.
+# If you skip this, nagios -v will fail with:
+#   "Error: Could not find any host matching 'localhost'"
+ansible mon01.gida.lab -b -m shell -a \
+  "sed -i 's/members\s\+localhost/members                         mon01.gida.lab/' \
+   /etc/nagios/objects/localhost.cfg"
+
+# Validate and reload
+ansible mon01.gida.lab -b -m shell -a "nagios -v /etc/nagios/nagios.cfg 2>&1 | tail -3"
+# Should say: "Total Errors: 0" and "Things look okay"
+ansible mon01.gida.lab -b -m shell -a "systemctl reload nagios"
+```
+
+After reloading, the Nagios UI will show `mon01.gida.lab` instead of
+`localhost`.
+
+### Adding a new host to Nagios
+
+When you add a new node to the cluster (say `gpu01.gida.lab` at
+`192.168.0.70`), here's what to do:
+
+1. **Add a host block** to `/etc/nagios/objects/cluster.cfg`:
+
+```
+define host {
+    use                     linux-server
+    host_name               gpu01.gida.lab
+    alias                   GPU Compute Node
+    address                 192.168.0.70
+}
+```
+
+2. **Add it to any service checks** you want. Either append to an
+   existing comma-separated `host_name` list, or define a new service
+   block:
+
+```
+define service {
+    use                     generic-service
+    host_name               gpu01.gida.lab
+    service_description     SSH
+    check_command           check_ssh
+}
+```
+
+3. **Validate and reload** (always validate first):
+
+```bash
+nagios -v /etc/nagios/nagios.cfg
+systemctl reload nagios
+```
+
+That's it. The new host appears in the UI on the next page refresh.
+
+### Monitor lab infrastructure (not just the cluster)
+
+A production monitoring server watches everything on the network, not
+just the cluster. We have 4 more hosts beyond the Slurm cluster:
+
+- **pve01.gida.lab** (192.168.0.50) -- the Proxmox hypervisor itself
+- **m1.gida.lab** (192.168.0.3) -- Mac workstation / Ansible control node
+- **gida-16g.gida.lab** (192.168.0.56) -- homelab Ubuntu server
+- **ts-router.gida.lab** (192.168.0.59) -- Tailscale router VM
+
+We keep these in a separate config file (`infra.cfg`) from the cluster
+nodes. This keeps things organised as the config grows -- cluster nodes
+in `cluster.cfg`, infrastructure in `infra.cfg`.
+
+**Create the infra config:**
+
+```bash
+ansible mon01.gida.lab -b -m copy -a "dest=/etc/nagios/objects/infra.cfg content='
+# Proxmox hypervisor
+define host {
+    use                     linux-server
+    host_name               pve01.gida.lab
+    alias                   Proxmox Hypervisor
+    address                 192.168.0.50
+}
+
+# Mac workstation
+define host {
+    use                     linux-server
+    host_name               m1.gida.lab
+    alias                   Mac M1 Workstation
+    address                 192.168.0.3
+}
+
+# Homelab server
+define host {
+    use                     linux-server
+    host_name               gida-16g.gida.lab
+    alias                   Homelab Server (Ubuntu)
+    address                 192.168.0.56
+}
+
+# Tailscale router VM
+define host {
+    use                     linux-server
+    host_name               ts-router.gida.lab
+    alias                   Tailscale Router
+    address                 192.168.0.59
+}
+
+# SSH checks on infra hosts that run sshd
+# (Mac is excluded -- macOS Remote Login is off by default)
+define service {
+    use                     generic-service
+    host_name               pve01.gida.lab,gida-16g.gida.lab,ts-router.gida.lab
+    service_description     SSH
+    check_command           check_ssh
+}
+'"
+```
+
+**Register and reload:**
+
+```bash
+ansible mon01.gida.lab -b -m lineinfile -a \
+  "path=/etc/nagios/nagios.cfg \
+   insertafter='cfg_file=/etc/nagios/objects/cluster.cfg' \
+   line='cfg_file=/etc/nagios/objects/infra.cfg'"
+
+ansible mon01.gida.lab -b -m shell -a "nagios -v /etc/nagios/nagios.cfg 2>&1 | tail -3"
+ansible mon01.gida.lab -b -m shell -a "systemctl reload nagios"
+```
+
+After reloading, the Nagios UI shows 10 hosts -- all with FQDNs, all
+monitored for reachability (ping), and SSH checks on everything that
+runs sshd.
+
+### Update /etc/hosts on all nodes
+
+Every host on the network should be able to resolve every other host by
+FQDN. The cluster VMs already know about each other from Phase 2. To
+add the infrastructure hosts (Proxmox, Mac, homelab server, Tailscale
+router) to all 6 cluster VMs at once:
+
+```bash
+ansible all -b -m blockinfile -a "path=/etc/hosts block='192.168.0.50 pve01.gida.lab pve01
+192.168.0.3  m1.gida.lab m1
+192.168.0.56 gida-16g.gida.lab gida-16g
+192.168.0.59 ts-router.gida.lab ts-router' marker='# {mark} MANAGED BY ANSIBLE - lab infra'"
+```
+
+The Proxmox host and Mac need manual updates (they aren't in the Ansible
+inventory). See [architecture.md](architecture.md) for the full
+`/etc/hosts` content each host should have.
+
 ### What we have so far
 
 - Nagios Core 4.4.14 running on mon01
-- Web UI at `http://192.168.0.38/nagios`
-- All 5 cluster nodes monitored for host reachability (ping) and SSH
-- localhost (mon01 itself) monitored by default
+- Web UI at `http://<mon01-ip>/nagios`
+- 10 hosts monitored: 6 cluster nodes + 4 infrastructure hosts
+- Ping checks on all 10 hosts, SSH checks on 8 (all except the Mac)
+- All hosts use FQDNs in the Nagios UI for production-like readability
+- Config split: `cluster.cfg` for Slurm nodes, `infra.cfg` for
+  everything else, `localhost.cfg` for mon01 itself
 
 ### Next: NRPE for deeper checks
 

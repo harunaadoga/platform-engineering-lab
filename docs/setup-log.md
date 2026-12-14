@@ -1079,6 +1079,49 @@ systemctl reload nagios
   `infra.cfg` (infrastructure hosts), `localhost.cfg` (mon01 itself),
   `commands.cfg` (includes check_nrpe command)
 
+### Phase 3b addendum: Swapfiles and SSH tuning
+
+**Add swap to all nodes:**
+
+The VMs were provisioned without swap. Nagios check_swap correctly
+flags 0 MB swap as CRITICAL. Add a 1 GB swapfile to every node:
+
+```bash
+ansible all -b -m shell -a "
+  dd if=/dev/zero of=/swapfile bs=1M count=1024 &&
+  chmod 600 /swapfile &&
+  mkswap /swapfile &&
+  swapon /swapfile &&
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+"
+```
+
+This creates the file, formats it as swap, activates it, and adds it to
+`/etc/fstab` so it persists across reboots. Verify with:
+
+```bash
+ansible all -m shell -a "swapon --show"
+```
+
+Note: `df -hT` and `lsblk` do not show swap -- those show filesystems
+and block devices. Swap is managed separately. Use `swapon --show` or
+`free -h`.
+
+**Fix SSH reverse DNS slowness:**
+
+After clearing SSH host keys and rebuilding `/etc/hosts`, Ansible
+becomes noticeably slow. The cause is sshd doing reverse DNS lookups on
+every connection, timing out when the lookup fails. Disable it:
+
+```bash
+ansible all -b -m lineinfile -a \
+  "path=/etc/ssh/sshd_config regexp='^#?UseDNS' line='UseDNS no'"
+ansible all -b -m service -a "name=sshd state=reloaded"
+```
+
+This only skips a DNS lookup on the connecting IP's hostname. It does
+not affect authentication, firewall rules, keys, or anything else.
+
 ### Next: Prometheus and Grafana
 
 Nagios tells you "is something broken right now?" (threshold-based
@@ -1148,3 +1191,9 @@ next phase.
   `check_swap` are NOT there by default -- you must add them yourself.
 - `check_hda1` checks `/dev/hda1` specifically, which doesn't exist on
   VMs. Use `check_disk -p /` instead to check all mounted filesystems.
+- VMs often ship with no swap. Nagios check_swap will correctly flag
+  this as CRITICAL. Add a swapfile rather than suppressing the alert.
+- `df` and `lsblk` don't show swap. Use `swapon --show` or `free -h`.
+- SSH `UseDNS yes` (the default) causes reverse DNS lookups on every
+  connection. In a lab where DNS can't resolve your IPs, this adds
+  seconds of timeout per connection. Set `UseDNS no` in sshd_config.

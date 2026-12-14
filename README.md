@@ -12,6 +12,17 @@ in production platform engineering -- HPC clusters, cloud infrastructure,
 monitoring pipelines, network automation -- at a scale anyone can
 reproduce on a single machine.
 
+## Documentation
+
+Start here. Everything is documented step by step with copy-paste
+commands.
+
+| Doc | What it covers |
+| --- | -------------- |
+| [docs/setup-log.md](docs/setup-log.md) | Step-by-step build log for every phase: IaC, Slurm, NFS, SSH, Nagios monitoring, the lot |
+| [docs/architecture.md](docs/architecture.md) | Cluster topology, full network inventory (all 10 hosts and FQDNs), VM specs |
+| [examples/slurm-jobs/](examples/slurm-jobs/) | Example Slurm job scripts (Bash + Python) to verify your cluster end-to-end |
+
 ## Who this is for
 
 - Engineers moving from systems administration into platform engineering
@@ -77,14 +88,6 @@ reproduce on a single machine.
 | 6     | Leaf-spine fabric with Cumulus VX, BGP unnumbered                        | planned |
 | 7     | GPU passthrough, Slurm GRES, inference serving, GPU monitoring           | planned |
 | 8     | Multi-provider IaC: same Ansible roles targeting Proxmox and AWS         | planned |
-
-## Documentation
-
-| Doc | What it covers |
-| --- | -------------- |
-| [docs/setup-log.md](docs/setup-log.md) | Step-by-step build log with copy-paste commands for every phase: NFS, Slurm, SSH, SELinux, the lot |
-| [docs/architecture.md](docs/architecture.md) | Cluster topology, full network inventory (all 10 hosts, IPs, FQDNs), VM specs |
-| [examples/slurm-jobs/](examples/slurm-jobs/) | Example Slurm job script and Python test to verify your cluster end-to-end |
 
 ## Reproducing
 

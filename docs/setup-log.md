@@ -497,7 +497,7 @@ return both.
 - [x] Job submission testing
 - [x] Nagios Core on mon01 (10 hosts, FQDNs, ping + SSH checks)
 - [x] Lab-wide /etc/hosts (all 10 hosts can resolve each other by FQDN)
-- [ ] Nagios NRPE (remote CPU, disk, memory, swap checks)
+- [x] Nagios NRPE (remote CPU, disk, memory, swap checks)
 - [ ] Prometheus and Grafana on mon01
 - [ ] GPU passthrough to a compute node
 - [ ] node_exporter role (systemd unit needs fixing)
@@ -905,12 +905,187 @@ inventory). See [architecture.md](architecture.md) for the full
 - Config split: `cluster.cfg` for Slurm nodes, `infra.cfg` for
   everything else, `localhost.cfg` for mon01 itself
 
-### Next: NRPE for deeper checks
+### Phase 3b: NRPE (Remote Plugin Execution)
 
-The current setup only checks "is the host alive?" and "is sshd
-running?". To monitor CPU load, disk usage, memory, and swap on each
-node, we need NRPE installed on the monitored nodes and the NRPE plugin
-on mon01. That's the next phase.
+The basic Nagios setup only tells you "is the host alive?" and "is sshd
+running?". To monitor what's happening *inside* each node -- CPU load,
+disk usage, swap -- you need an agent on those nodes. That's what
+**NRPE** (Nagios Remote Plugin Executor) does.
+
+NRPE has two pieces:
+
+1. **NRPE daemon + plugins** on every monitored node -- listens on port
+   5666 and runs checks locally when asked
+2. **check_nrpe plugin** on the Nagios server (mon01) -- connects to the
+   remote NRPE daemon and asks it to run a named check
+
+When Nagios runs `check_nrpe -H compute01.gida.lab -c check_load`, it
+connects to NRPE on compute01, which runs the `check_load` plugin
+locally and returns the result. The node decides what commands are
+allowed (defined in `/etc/nagios/nrpe.cfg`), so the Nagios server can't
+run arbitrary commands.
+
+**Install NRPE and plugins on all nodes:**
+
+```bash
+ansible all -b -m dnf -a \
+  "name=nrpe,nagios-plugins-load,nagios-plugins-disk,nagios-plugins-procs,nagios-plugins-users,nagios-plugins-swap state=present"
+```
+
+**Install the check_nrpe plugin on mon01:**
+
+```bash
+ansible mon01.gida.lab -b -m dnf -a "name=nagios-plugins-nrpe state=present"
+```
+
+**Configure allowed hosts:**
+
+NRPE only accepts connections from IPs listed in `allowed_hosts` in
+`/etc/nagios/nrpe.cfg`. Add your Nagios server's IP:
+
+```bash
+ansible all -b -m lineinfile -a \
+  "path=/etc/nagios/nrpe.cfg \
+   regexp='^allowed_hosts=' \
+   line='allowed_hosts=127.0.0.1,::1,<mon01-ip>'"
+```
+
+**Open firewall port 5666:**
+
+```bash
+ansible all -b -m firewalld -a "port=5666/tcp permanent=yes state=enabled immediate=yes"
+```
+
+> **WARNING: firewalld on nodes that never had it.** If a node didn't
+> have firewalld installed (login01 and nfs01 in our case), installing
+> and starting it brings up default rules that may NOT include SSH.
+> You will lock yourself out. Always add the SSH service immediately
+> after enabling firewalld on a fresh node:
+> `firewall-cmd --add-service=ssh --permanent; firewall-cmd --reload`
+
+**Start and enable NRPE on all nodes:**
+
+```bash
+ansible all -b -m systemd -a "name=nrpe state=started enabled=yes"
+```
+
+**Verify NRPE connectivity from mon01:**
+
+```bash
+/usr/lib64/nagios/plugins/check_nrpe -H slurm-ctrl01.gida.lab
+# Should return: NRPE v4.1.2
+```
+
+**Add missing NRPE command definitions:**
+
+The default Rocky Linux NRPE config only defines `check_users`,
+`check_load`, `check_hda1`, `check_zombie_procs`, and
+`check_total_procs`. It does NOT define `check_disk` or `check_swap`.
+If you reference an undefined command from Nagios, you get UNKNOWN
+status with "Command 'check_disk' not defined".
+
+Add the missing commands to all nodes:
+
+```bash
+ansible all -b -m lineinfile -a \
+  "path=/etc/nagios/nrpe.cfg \
+   line='command[check_disk]=/usr/lib64/nagios/plugins/check_disk -w 20% -c 10% -p /' \
+   insertafter='^command\[check_hda1\]'"
+
+ansible all -b -m lineinfile -a \
+  "path=/etc/nagios/nrpe.cfg \
+   line='command[check_swap]=/usr/lib64/nagios/plugins/check_swap -w 20% -c 10%' \
+   insertafter='^command\[check_disk\]'"
+
+ansible all -b -m service -a "name=nrpe state=restarted"
+```
+
+**Configure Nagios to use NRPE:**
+
+Add the `check_nrpe` command definition to `/etc/nagios/objects/commands.cfg`
+on mon01:
+
+```
+define command {
+    command_name check_nrpe
+    command_line /usr/lib64/nagios/plugins/check_nrpe -H $HOSTADDRESS$ -c $ARG1$
+}
+```
+
+Add a hostgroup and NRPE service checks to
+`/etc/nagios/objects/cluster.cfg` on mon01:
+
+```
+define hostgroup {
+    hostgroup_name  slurm-cluster
+    alias           Slurm Cluster Nodes
+    members         slurm-ctrl01.gida.lab,compute01.gida.lab,compute02.gida.lab,nfs01.gida.lab,login01.gida.lab,mon01.gida.lab
+}
+
+define service {
+    use                     generic-service
+    hostgroup_name          slurm-cluster
+    service_description     CPU Load
+    check_command           check_nrpe!check_load
+}
+
+define service {
+    use                     generic-service
+    hostgroup_name          slurm-cluster
+    service_description     Disk Usage
+    check_command           check_nrpe!check_disk
+}
+
+define service {
+    use                     generic-service
+    hostgroup_name          slurm-cluster
+    service_description     Swap Usage
+    check_command           check_nrpe!check_swap
+}
+
+define service {
+    use                     generic-service
+    hostgroup_name          slurm-cluster
+    service_description     Current Users
+    check_command           check_nrpe!check_users
+}
+
+define service {
+    use                     generic-service
+    hostgroup_name          slurm-cluster
+    service_description     Total Processes
+    check_command           check_nrpe!check_total_procs
+}
+```
+
+Using `hostgroup_name` instead of listing hosts individually means new
+nodes added to the hostgroup automatically get all 5 checks.
+
+**Validate and reload:**
+
+```bash
+nagios -v /etc/nagios/nagios.cfg   # Must show 0 errors
+systemctl reload nagios
+```
+
+### What we have now
+
+- Nagios Core 4.4.14 on mon01 with NRPE remote checks
+- 10 hosts monitored: 6 cluster nodes + 4 infrastructure hosts
+- Ping and SSH checks on all hosts
+- 5 NRPE service checks on all 6 cluster nodes: CPU Load, Disk Usage,
+  Swap Usage, Current Users, Total Processes
+- Config split: `cluster.cfg` (hostgroup + hosts + NRPE services),
+  `infra.cfg` (infrastructure hosts), `localhost.cfg` (mon01 itself),
+  `commands.cfg` (includes check_nrpe command)
+
+### Next: Prometheus and Grafana
+
+Nagios tells you "is something broken right now?" (threshold-based
+alerting). Prometheus + Grafana gives you time-series metrics and
+dashboards -- CPU over the last week, disk trending toward full, memory
+pressure during a job run. The two complement each other. That's the
+next phase.
 
 ## Lessons Learned
 
@@ -958,3 +1133,18 @@ on mon01. That's the next phase.
   to see where your install expects config.
 - Always run `nagios -v /etc/nagios/nagios.cfg` before reloading. A
   syntax error in a config file will take down the whole Nagios daemon.
+- **firewalld on nodes that never had it = instant SSH lockout.** When
+  you install and enable firewalld on a node that was running without
+  it, default rules kick in and SSH may not be in the default zone. You
+  lose access immediately. Always add `--add-service=ssh --permanent`
+  and reload before walking away from a fresh firewalld install.
+- NRPE has two layers and both must match: (1) Nagios service checks on
+  the server reference a command name, (2) NRPE on the monitored node
+  must have that command defined in `/etc/nagios/nrpe.cfg`. If the name
+  exists on one side but not the other, you get UNKNOWN.
+- Rocky Linux's default nrpe.cfg only defines `check_users`,
+  `check_load`, `check_hda1`, `check_zombie_procs`, and
+  `check_total_procs`. Useful checks like `check_disk` and
+  `check_swap` are NOT there by default -- you must add them yourself.
+- `check_hda1` checks `/dev/hda1` specifically, which doesn't exist on
+  VMs. Use `check_disk -p /` instead to check all mounted filesystems.

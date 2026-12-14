@@ -3,9 +3,9 @@
 
 An open, reproducible blueprint for building production-style
 infrastructure as code. HPC scheduling, monitoring, Kubernetes, network
-fabric, firewall segmentation, and backup infrastructure, all
-provisioned with OpenTofu, configured with Ansible, and validated by CI
-on every push.
+fabric, all
+provisioned with OpenTofu/Terraform, configured with Ansible, and validated by CI
+on every push - monitored with Nagios/Prometheus/Grafana.
 
 The goal is educational: to document, in working code, the patterns used
 in production platform engineering -- HPC clusters, cloud infrastructure,
@@ -74,10 +74,9 @@ reproduce on a single machine.
 | 3c    | Prometheus/Grafana, Nagios coexistence and migration                     | planned |
 | 4     | Ephemeral test environments: CI-driven create/test/destroy pipeline      | planned |
 | 5     | Kubernetes (kubeadm), CKA prep, GitOps with ArgoCD                       | planned |
-| 6     | Firewall segmentation (FortiGate-VM), backup/restore drills (PBS)        | planned |
-| 7     | Leaf-spine fabric with Cumulus VX, BGP unnumbered                        | planned |
-| 8     | GPU passthrough, Slurm GRES, inference serving, GPU monitoring           | planned |
-| 9     | Multi-provider IaC: same Ansible roles targeting Proxmox and AWS         | planned |
+| 6     | Leaf-spine fabric with Cumulus VX, BGP unnumbered                        | planned |
+| 7     | GPU passthrough, Slurm GRES, inference serving, GPU monitoring           | planned |
+| 8     | Multi-provider IaC: same Ansible roles targeting Proxmox and AWS         | planned |
 
 ## Documentation
 

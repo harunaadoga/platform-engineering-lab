@@ -597,8 +597,34 @@ ansible mon01.gida.lab -b -m shell -a "firewall-cmd --add-service=http --permane
 > holding port 80. If httpd entered a failed state, reset it first:
 > `systemctl reset-failed httpd && systemctl start httpd`
 
-The web UI is now at `http://<mon01-ip>/nagios` (login:
-`nagiosadmin` / `nagiosadmin`). Change this password on a real deployment.
+### Accessing the Nagios web UI
+
+Open a browser on any machine that can reach mon01 and go to:
+
+```
+http://<mon01-ip>/nagios
+```
+
+Or if your `/etc/hosts` has the FQDN:
+
+```
+http://mon01.gida.lab/nagios
+```
+
+It will prompt for HTTP basic auth. The default credentials we set
+above are `nagiosadmin` / `nagiosadmin`. Change this on a real
+deployment.
+
+From the left sidebar:
+
+- **Hosts** -- shows all monitored hosts and their UP/DOWN status
+- **Services** -- shows every service check (SSH, ping, HTTP, etc.)
+  across all hosts
+- **Map** -- network topology view with all hosts radiating from the
+  Nagios process
+- **Host Groups / Service Groups** -- grouped views (useful when you
+  have dozens of hosts)
+- **Tactical Overview** -- dashboard summary of everything at a glance
 
 ### Add cluster hosts to Nagios
 
